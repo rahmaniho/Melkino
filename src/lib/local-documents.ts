@@ -50,6 +50,28 @@ export async function listLocalDocuments(userId: string): Promise<LocalDocument[
   }
 }
 
+export async function replaceLocalDocuments(userId: string, documents: LocalDocument[]): Promise<void> {
+  if (documents.some((document) => document.userId !== userId)) throw new Error('شناسهٔ فضای کاری سند با این مرورگر سازگار نیست.');
+  const database = await openDatabase();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const transaction = database.transaction(storeName, 'readwrite');
+      const store = transaction.objectStore(storeName);
+      const keysRequest = store.index('userId').getAllKeys(userId);
+      keysRequest.onsuccess = () => {
+        for (const key of keysRequest.result) store.delete(key);
+        for (const document of documents) store.put(document);
+      };
+      keysRequest.onerror = () => transaction.abort();
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error || new Error('جایگزینی اسناد انجام نشد.'));
+      transaction.onabort = () => reject(transaction.error || new Error('بازیابی اسناد انجام نشد؛ فایل‌های قبلی حفظ شدند.'));
+    });
+  } finally {
+    database.close();
+  }
+}
+
 export async function saveLocalDocument(document: LocalDocument): Promise<void> {
   const database = await openDatabase();
   try {
